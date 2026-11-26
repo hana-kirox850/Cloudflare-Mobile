@@ -9,7 +9,7 @@ import SwiftUI
 struct Cloudflare_MobileApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
         }
     }
 }
