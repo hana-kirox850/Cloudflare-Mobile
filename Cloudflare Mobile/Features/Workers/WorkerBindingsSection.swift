@@ -62,6 +62,8 @@ enum BindingSheetTarget: Identifiable {
 
 struct WorkerBindingsSection: View {
     let scriptName: String
+    /// Bumped by the screen's pull to refresh, so the bindings reload with it.
+    let revision: Int
 
     @Environment(AppState.self) private var app
 
@@ -134,6 +136,9 @@ struct WorkerBindingsSection: View {
             }
         }
         .task { await load() }
+        .onChange(of: revision) { _, _ in
+            Task { await load() }
+        }
         .sheet(item: $sheetTarget) { target in
             switch target {
             case let .secret(secret):

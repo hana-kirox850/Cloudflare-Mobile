@@ -12,17 +12,14 @@ struct WorkerDetailView: View {
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
 
-    @State private var routes: [CFWorkerRoute] = []
-    @State private var zonesByID: [String: CFZone] = [:]
     @State private var schedules: [CFWorkerSchedules.Schedule] = []
     @State private var deployments: [CFWorkerDeployments.Deployment] = []
-    @State private var isLoading = true
     @State private var isImporting = false
     @State private var isUploading = false
     @State private var notice: String?
     @State private var errorMessage: String?
-    @State private var pendingRouteDelete: CFWorkerRoute?
     @State private var confirmsDeleteScript = false
+    @State private var sectionRevision = 0
 
     private var accountID: String { app.accountID ?? "" }
 
@@ -57,45 +54,18 @@ struct WorkerDetailView: View {
             } header: {
                 Text("Deploy")
             } footer: {
-                Text("Upload a JavaScript or ES module file. Bindings, secrets and routes stay in the dashboard.")
+                Text("Upload a JavaScript or ES module file. Bindings and routes are managed below.")
             }
 
             Section {
-                WorkerBindingsSection(scriptName: script.id)
+                WorkerBindingsSection(scriptName: script.id, revision: sectionRevision)
             } header: {
                 Text("Bindings")
             } footer: {
                 Text("Environments, plain-text variables and secrets are shown together. Secret values are write-only.")
             }
 
-            Section("Routes") {
-                if isLoading {
-                    ProgressView()
-                } else if routes.isEmpty {
-                    Text("No routes bound to this script.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(routes) { route in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(route.pattern ?? "—")
-                                .font(.subheadline.monospaced())
-                            if let zoneID = routeZoneID(route), let zone = zonesByID[zoneID] {
-                                Text(zone.name)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                pendingRouteDelete = route
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
-                    }
-                }
-            }
+            WorkerRoutesSections(scriptName: script.id, revision: sectionRevision)
 
             Section("Cron triggers") {
                 if schedules.isEmpty {
@@ -155,7 +125,10 @@ struct WorkerDetailView: View {
         .navigationTitle(script.id)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .refreshable { await load() }
+        .refreshable {
+            sectionRevision += 1
+            await load()
+        }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.plainText, .sourceCode, .data], allowsMultipleSelection: false) { result in
             switch result {
             case let .success(urls):
@@ -171,51 +144,16 @@ struct WorkerDetailView: View {
         } message: {
             Text("Routes bound to this script stop running. This cannot be undone.")
         }
-        .confirmationDialog(
-            "Delete this route?",
-            isPresented: Binding(get: { pendingRouteDelete != nil }, set: { if !$0 { pendingRouteDelete = nil } }),
-            presenting: pendingRouteDelete
-        ) { route in
-            Button("Delete route", role: .destructive) {
-                Task { await deleteRoute(route) }
-            }
-        } message: { route in
-            Text(route.pattern ?? "")
-        }
         .errorAlert($errorMessage)
     }
 
-    private func routeZoneID(_ route: CFWorkerRoute) -> String? {
-        guard let pattern = route.pattern else { return nil }
-        let host = pattern.components(separatedBy: "/").first ?? ""
-        return zonesByID.first { host.contains($0.value.name) }?.key
-    }
-
     private func load() async {
-        isLoading = routes.isEmpty
-        let zones: [CFZone] = (try? await CFClient.shared.list(
-            "zones",
-            query: [URLQueryItem(name: "account.id", value: accountID)],
-            perPage: 50,
-            maxPages: 5
-        )) ?? []
-        zonesByID = Dictionary(uniqueKeysWithValues: zones.map { ($0.id, $0) })
-
-        var collectedRoutes: [CFWorkerRoute] = []
-        for zone in zones {
-            if let zoneRoutes: [CFWorkerRoute] = try? await CFClient.shared.list("zones/\(zone.id)/workers/routes", perPage: 50, maxPages: 2) {
-                collectedRoutes.append(contentsOf: zoneRoutes.filter { $0.script == script.id })
-            }
-        }
-        routes = collectedRoutes
-
         if let schedule: CFWorkerSchedules = try? await CFClient.shared.get("accounts/\(accountID)/workers/scripts/\(script.id)/schedules") {
             schedules = schedule.schedules ?? []
         }
         if let deploymentList: CFWorkerDeployments = try? await CFClient.shared.get("accounts/\(accountID)/workers/scripts/\(script.id)/deployments") {
             deployments = deploymentList.deployments ?? []
         }
-        isLoading = false
     }
 
     private func upload(from url: URL) async {
@@ -248,26 +186,6 @@ struct WorkerDetailView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
-    }
-
-    private func deleteRoute(_ route: CFWorkerRoute) async {
-        pendingRouteDelete = nil
-        guard let zoneID = routes.contains(where: { $0.id == route.id }) ? zoneIDFor(route) : nil else {
-            errorMessage = "This route's zone could not be resolved."
-            return
-        }
-        do {
-            let _: CFIdentifier = try await CFClient.shared.delete("zones/\(zoneID)/workers/routes/\(route.id)")
-            routes.removeAll { $0.id == route.id }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func zoneIDFor(_ route: CFWorkerRoute) -> String? {
-        guard let pattern = route.pattern else { return nil }
-        let host = pattern.components(separatedBy: "/").first ?? ""
-        return zonesByID.first { host.contains($0.value.name) }?.key
     }
 
     private func deleteScript() async {

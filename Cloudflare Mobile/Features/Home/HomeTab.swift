@@ -360,6 +360,7 @@ struct HomeTab: View {
         let pinned = pinnedZones
         guard !pinned.isEmpty else {
             stats = [:]
+            publishSnapshot()
             return
         }
 
@@ -374,6 +375,39 @@ struct HomeTab: View {
                 stats[id] = value
             }
         }
+        publishSnapshot()
+    }
+
+    /// Writes the numbers the widget shows, then asks WidgetKit to redraw it.
+    private func publishSnapshot() {
+        let entries = pinnedZones.map { zone -> PinnedZoneSnapshot in
+            let zoneStats = stats[zone.id]
+            let status: PinnedZoneSnapshot.Status
+            if zone.isPaused {
+                status = .paused
+            } else if zone.developmentModeOn {
+                status = .developmentMode
+            } else if zone.isActive {
+                status = .active
+            } else {
+                status = .inactive
+            }
+            let failed = zoneStats?.failed ?? true
+            return PinnedZoneSnapshot(
+                zoneID: zone.id,
+                name: zone.name,
+                status: status,
+                requests: failed ? nil : zoneStats?.requests,
+                cachedRatio: failed ? nil : zoneStats?.cachedRatio
+            )
+        }
+
+        PinnedZonesSnapshot(
+            accountName: app.accountName,
+            updated: Date(),
+            zones: entries
+        ).save()
+        WidgetReloader.reloadAll()
     }
 }
 

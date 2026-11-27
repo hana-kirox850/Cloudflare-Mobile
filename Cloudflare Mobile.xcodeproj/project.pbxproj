@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5860A0F57F0C7F1E429550E7 /* Cloudflare Mobile Widget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B31D88DBE39B4583534EA001 /* Cloudflare Mobile Widget.swift */; };
+		5DC2ED427D0EA7CDA55F96EA /* Cloudflare Mobile Widget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 19A00CE11B6DA3F833607623 /* Cloudflare Mobile Widget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		0A0000000000000000000021 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,16 +26,42 @@
 			remoteGlobalIDString = 0A0000000000000000000006;
 			remoteInfo = "Cloudflare Mobile";
 		};
+		D28A3F8D28E960B88449A017 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9665A86D5930D03D879D739C;
+			remoteInfo = "Cloudflare Mobile Widget";
+		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		1250C0747CD2DC69EB299637 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5DC2ED427D0EA7CDA55F96EA /* Cloudflare Mobile Widget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		0697352BF7EF9C62BDE8BB4C /* Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; lastKnownFileType = text.plist.xml; name = Info.plist; path = Info.plist; sourceTree = "<group>"; };
 		0A0000000000000000000003 /* Cloudflare Mobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Cloudflare Mobile.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000023 /* Cloudflare MobileTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Cloudflare MobileTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000033 /* Cloudflare MobileUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Cloudflare MobileUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		1843AEF8949E0AD31303AA17 /* Cloudflare Mobile.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = "Cloudflare Mobile.entitlements"; path = "Cloudflare Mobile/Cloudflare Mobile.entitlements"; sourceTree = "<group>"; };
+		19A00CE11B6DA3F833607623 /* Cloudflare Mobile Widget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; name = "Cloudflare Mobile Widget.appex"; path = "Cloudflare Mobile Widget.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		48BC63FB52D86BCF1DE4890D /* Cloudflare Mobile Widget.entitlements */ = {isa = PBXFileReference; explicitFileType = text.plist.entitlements; lastKnownFileType = text.plist.entitlements; name = "Cloudflare Mobile Widget.entitlements"; path = "Cloudflare Mobile Widget.entitlements"; sourceTree = "<group>"; };
+		B31D88DBE39B4583534EA001 /* Cloudflare Mobile Widget.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; lastKnownFileType = sourcecode.swift; name = "Cloudflare Mobile Widget.swift"; path = "Cloudflare Mobile Widget.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		0A0000000000000000000011 /* Exceptions for "Cloudflare Mobile" folder in "Cloudflare Mobile" target */ = {
+		0A0000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -43,7 +74,7 @@
 		0A0000000000000000000005 /* Cloudflare Mobile */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				0A0000000000000000000011 /* Exceptions for "Cloudflare Mobile" folder in "Cloudflare Mobile" target */,
+				0A0000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
 			);
 			path = "Cloudflare Mobile";
 			sourceTree = "<group>";
@@ -82,6 +113,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D6FF53247AA20F3F3FB0EF0E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -92,6 +130,8 @@
 				0A0000000000000000000025 /* Cloudflare MobileTests */,
 				0A0000000000000000000035 /* Cloudflare MobileUITests */,
 				0A0000000000000000000004 /* Products */,
+				B1D6A9215E677C652FB207EE /* Cloudflare Mobile Widget */,
+				1843AEF8949E0AD31303AA17 /* Cloudflare Mobile.entitlements */,
 			);
 			sourceTree = "<group>";
 		};
@@ -101,8 +141,20 @@
 				0A0000000000000000000003 /* Cloudflare Mobile.app */,
 				0A0000000000000000000023 /* Cloudflare MobileTests.xctest */,
 				0A0000000000000000000033 /* Cloudflare MobileUITests.xctest */,
+				19A00CE11B6DA3F833607623 /* Cloudflare Mobile Widget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		B1D6A9215E677C652FB207EE /* Cloudflare Mobile Widget */ = {
+			isa = PBXGroup;
+			children = (
+				B31D88DBE39B4583534EA001 /* Cloudflare Mobile Widget.swift */,
+				0697352BF7EF9C62BDE8BB4C /* Info.plist */,
+				48BC63FB52D86BCF1DE4890D /* Cloudflare Mobile Widget.entitlements */,
+			);
+			name = "Cloudflare Mobile Widget";
+			path = "Cloudflare Mobile Widget";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -115,10 +167,12 @@
 				0A0000000000000000000007 /* Sources */,
 				0A0000000000000000000008 /* Frameworks */,
 				0A0000000000000000000009 /* Resources */,
+				1250C0747CD2DC69EB299637 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				D530AE770A33B1C6C2AE7A03 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				0A0000000000000000000005 /* Cloudflare Mobile */,
@@ -176,6 +230,25 @@
 			productReference = 0A0000000000000000000033 /* Cloudflare MobileUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		9665A86D5930D03D879D739C /* Cloudflare Mobile Widget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 807A678711EB66FAFFC6F715 /* Build configuration list for PBXNativeTarget "Cloudflare Mobile Widget" */;
+			buildPhases = (
+				BC653C965822DC09BF48C23A /* Sources */,
+				D6FF53247AA20F3F3FB0EF0E /* Frameworks */,
+				D27512CF920D6746099B4B5C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Cloudflare Mobile Widget";
+			packageProductDependencies = (
+			);
+			productName = "Cloudflare Mobile Widget";
+			productReference = 19A00CE11B6DA3F833607623 /* Cloudflare Mobile Widget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -216,6 +289,7 @@
 				0A0000000000000000000006 /* Cloudflare Mobile */,
 				0A0000000000000000000026 /* Cloudflare MobileTests */,
 				0A0000000000000000000036 /* Cloudflare MobileUITests */,
+				9665A86D5930D03D879D739C /* Cloudflare Mobile Widget */,
 			);
 		};
 /* End PBXProject section */
@@ -236,6 +310,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0A0000000000000000000039 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D27512CF920D6746099B4B5C /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -266,6 +347,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BC653C965822DC09BF48C23A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5860A0F57F0C7F1E429550E7 /* Cloudflare Mobile Widget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -278,6 +367,12 @@
 			isa = PBXTargetDependency;
 			target = 0A0000000000000000000006 /* Cloudflare Mobile */;
 			targetProxy = 0A0000000000000000000031 /* PBXContainerItemProxy */;
+		};
+		D530AE770A33B1C6C2AE7A03 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = "Cloudflare Mobile Widget";
+			target = 9665A86D5930D03D879D739C /* Cloudflare Mobile Widget */;
+			targetProxy = D28A3F8D28E960B88449A017 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -406,6 +501,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Cloudflare Mobile/Cloudflare Mobile.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
@@ -439,6 +535,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Cloudflare Mobile/Cloudflare Mobile.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
@@ -537,6 +634,66 @@
 			};
 			name = Release;
 		};
+		B973ABAAB70A16C5A6E01CC1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "Cloudflare Mobile Widget/Cloudflare Mobile Widget.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = en;
+				EXECUTABLE_NAME = "$(PRODUCT_NAME)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Cloudflare Mobile Widget/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.organizationName.Cloudflare-Mobile.cloudflaremobilewidget";
+				PRODUCT_BUNDLE_PACKAGE_TYPE = "XPC!";
+				PRODUCT_MODULE_NAME = Cloudflare_Mobile_Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D8045C9A673086799D47834E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "Cloudflare Mobile Widget/Cloudflare Mobile Widget.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = en;
+				EXECUTABLE_NAME = "$(PRODUCT_NAME)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Cloudflare Mobile Widget/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.organizationName.Cloudflare-Mobile.cloudflaremobilewidget";
+				PRODUCT_BUNDLE_PACKAGE_TYPE = "XPC!";
+				PRODUCT_MODULE_NAME = Cloudflare_Mobile_Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -572,6 +729,15 @@
 			buildConfigurations = (
 				0A000000000000000000003F /* Debug */,
 				0A0000000000000000000040 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		807A678711EB66FAFFC6F715 /* Build configuration list for PBXNativeTarget "Cloudflare Mobile Widget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D8045C9A673086799D47834E /* Debug */,
+				B973ABAAB70A16C5A6E01CC1 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -22,6 +22,8 @@ final class AppState {
     var selectedAccountID: String?
     var tokenStatus: CFTokenStatus?
     var startupError: String?
+    /// A zone the app was asked to open from a widget or link. The Zones tab consumes it.
+    var openedZoneID: String?
 
     private let selectionKey = "cfm.selectedAccountID"
 
@@ -97,6 +99,14 @@ final class AppState {
     func selectAccount(_ account: CFAccount) {
         selectedAccountID = account.id
         UserDefaults.standard.set(account.id, forKey: selectionKey)
+    }
+
+    /// Handles cloudflaremobile://zone/<id>, the link each widget row opens.
+    func handle(url: URL) {
+        guard url.scheme == "cloudflaremobile", url.host == "zone" else { return }
+        let id = url.pathComponents.dropFirst().first ?? ""
+        guard !id.isEmpty else { return }
+        openedZoneID = id
     }
 
     func refreshTokenStatus() async {

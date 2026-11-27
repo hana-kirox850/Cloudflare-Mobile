@@ -45,6 +45,7 @@ struct CFZone: Decodable, Identifiable, Hashable {
     var planName: String { plan?.name ?? "Free" }
     var isPaused: Bool { paused ?? false }
     var isActive: Bool { status == "active" }
+    var isPending: Bool { status == "pending" }
     var developmentModeOn: Bool { (developmentMode ?? 0) != 0 }
 }
 

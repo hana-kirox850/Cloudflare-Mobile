@@ -120,10 +120,8 @@ enum DNSImportPlanner {
     // MARK: - Identity
 
     static func identity(of record: BindRecord) -> String {
-        let content = record.type == "CAA"
-            ? "\(record.flags ?? 0) \(record.tag ?? "") \(record.content)"
-            : record.content
-        return key(type: record.type, name: record.name, content: content, priority: record.priority)
+        // Cloudflare returns a CAA record's value without its flags and tag, so compare on the value.
+        return key(type: record.type, name: record.name, content: record.content, priority: record.priority)
     }
 
     static func identity(of existing: CFDNSRecord) -> String {
