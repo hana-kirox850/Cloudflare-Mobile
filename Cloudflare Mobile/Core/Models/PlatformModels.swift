@@ -85,6 +85,97 @@ struct CFWorkerSubdomain: Decodable {
     }
 }
 
+struct CFWorkerVersion: Decodable, Identifiable {
+    let id: String
+    let number: Int?
+    let createdOn: String?
+    let annotations: Annotations?
+
+    struct Annotations: Decodable {
+        let workersMessage: String?
+        let workersTriggeredBy: String?
+
+        enum CodingKeys: String, CodingKey {
+            case workersMessage = "workers/message"
+            case workersTriggeredBy = "workers/triggered_by"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case number
+        case annotations
+        case createdOn = "created_on"
+    }
+
+    var message: String? {
+        guard let workersMessage = annotations?.workersMessage, !workersMessage.isEmpty else { return nil }
+        return workersMessage
+    }
+}
+
+/// The versions endpoint answers with either an array or `{ "items": [...] }`.
+struct CFWorkerVersionList: Decodable {
+    let items: [CFWorkerVersion]
+    let count: Int?
+
+    private struct Wrapper: Decodable {
+        let items: [CFWorkerVersion]?
+        let count: Int?
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let array = try? container.decode([CFWorkerVersion].self) {
+            items = array
+            count = array.count
+            return
+        }
+        let wrapper = try container.decode(Wrapper.self)
+        items = wrapper.items ?? []
+        count = wrapper.count
+    }
+}
+
+struct CFWorkerScriptSettings: Decodable {
+    let logpush: Bool?
+    let observability: Observability?
+    let tailConsumers: [CFJSONValue]?
+
+    struct Observability: Decodable {
+        let enabled: Bool?
+        let headSamplingRate: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case enabled
+            case headSamplingRate = "head_sampling_rate"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case logpush
+        case observability
+        case tailConsumers = "tail_consumers"
+    }
+}
+
+/// The classic script settings endpoint, which also reports the compatibility date.
+struct CFWorkerSettings: Decodable {
+    let compatibilityDate: String?
+    let compatibilityFlags: [String]?
+    let logpush: Bool?
+    let observability: CFWorkerScriptSettings.Observability?
+    let tailConsumers: [CFJSONValue]?
+
+    enum CodingKeys: String, CodingKey {
+        case logpush
+        case observability
+        case compatibilityDate = "compatibility_date"
+        case compatibilityFlags = "compatibility_flags"
+        case tailConsumers = "tail_consumers"
+    }
+}
+
 // MARK: - Pages
 
 struct CFPagesProject: Decodable, Identifiable {
@@ -221,6 +312,44 @@ struct CFD1QueryResponse: Decodable {
             case rowsWritten = "rows_written"
         }
     }
+}
+
+struct CFD1Export: Decodable {
+    let atBookmark: String?
+    let status: String?
+    let result: Result?
+
+    struct Result: Decodable {
+        let filename: String?
+        let signedUrl: String?
+
+        enum CodingKeys: String, CodingKey {
+            case filename
+            case signedUrl = "signed_url"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case result
+        case atBookmark = "at_bookmark"
+    }
+
+    var isComplete: Bool { (status ?? "").lowercased() == "complete" }
+    var hasFailed: Bool { (status ?? "").lowercased() == "error" }
+    var signedURL: URL? {
+        guard let raw = result?.signedUrl, !raw.isEmpty else { return nil }
+        return URL(string: raw)
+    }
+}
+
+struct CFD1Bookmark: Decodable {
+    let bookmark: String?
+    let timestamp: String?
+}
+
+struct CFD1Restore: Decodable {
+    let message: String?
 }
 
 // MARK: - Queues

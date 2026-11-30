@@ -174,7 +174,8 @@ struct RequiredPermissionsView: View {
             "Account: Zero Trust: Read",
             "Account: Logpush: Read",
             "Account: Audit Logs: Read",
-            "Account: Notifications: Read"
+            "Account: Notifications: Read",
+            "Account: Account Rulesets: Read"
         ]),
         ("Zone", [
             "Zone: DNS: Edit",

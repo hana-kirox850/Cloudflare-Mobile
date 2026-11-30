@@ -86,6 +86,19 @@ struct SecuritySnapshot: Hashable {
     }
 }
 
+struct WorkerAnalytics: Hashable {
+    var requests: Double = 0
+    var errors: Double = 0
+    var subrequests: Double = 0
+    /// Microseconds, as Cloudflare reports them.
+    var cpuP50: Double?
+    var cpuP99: Double?
+
+    var errorRate: Double {
+        requests > 0 ? errors / requests : 0
+    }
+}
+
 // MARK: - Response shapes
 
 private struct ZoneOverviewResponse: Decodable {
@@ -167,6 +180,38 @@ private struct SecurityResponse: Decodable {
         struct Dimensions: Decodable {
             let datetimeMinute: String?
             let datetimeHour: String?
+        }
+    }
+}
+
+private struct WorkerAnalyticsResponse: Decodable {
+    let viewer: Viewer
+
+    struct Viewer: Decodable {
+        let accounts: [Account]
+    }
+
+    struct Account: Decodable {
+        let groups: [Group]?
+
+        enum CodingKeys: String, CodingKey {
+            case groups = "workersInvocationsAdaptive"
+        }
+    }
+
+    struct Group: Decodable {
+        let sum: Sum?
+        let quantiles: Quantiles?
+
+        struct Sum: Decodable {
+            let requests: Int?
+            let errors: Int?
+            let subrequests: Int?
+        }
+
+        struct Quantiles: Decodable {
+            let cpuTimeP50: Double?
+            let cpuTimeP99: Double?
         }
     }
 }
@@ -309,6 +354,51 @@ enum CFAnalytics {
             snapshot.series.append(MetricPoint(date: date, value: Double(group.count ?? 0)))
         }
         snapshot.series.sort { $0.date < $1.date }
+
+        return snapshot
+    }
+
+    static func worker(accountID: String, scriptName: String, range: GQLRange) async throws -> WorkerAnalytics {
+        let now = Date()
+        let start = now.addingTimeInterval(-range.seconds)
+
+        let query = """
+        query WorkerAnalytics($accountTag: String!, $scriptName: String!, $start: Time!, $end: Time!) {
+          viewer {
+            accounts(filter: { accountTag: $accountTag }) {
+              workersInvocationsAdaptive(limit: 1000, filter: { scriptName: $scriptName, datetime_geq: $start, datetime_leq: $end }) {
+                sum { requests errors subrequests }
+                quantiles { cpuTimeP50 cpuTimeP99 }
+              }
+            }
+          }
+        }
+        """
+
+        let data: WorkerAnalyticsResponse = try await CFClient.shared.graphql(
+            query,
+            variables: [
+                "accountTag": accountID,
+                "scriptName": scriptName,
+                "start": CFDate.rfc3339(start),
+                "end": CFDate.rfc3339(now)
+            ]
+        )
+
+        var snapshot = WorkerAnalytics()
+        guard let account = data.viewer.accounts.first else { return snapshot }
+
+        for group in account.groups ?? [] {
+            snapshot.requests += Double(group.sum?.requests ?? 0)
+            snapshot.errors += Double(group.sum?.errors ?? 0)
+            snapshot.subrequests += Double(group.sum?.subrequests ?? 0)
+            if let p50 = group.quantiles?.cpuTimeP50 {
+                snapshot.cpuP50 = max(snapshot.cpuP50 ?? 0, p50)
+            }
+            if let p99 = group.quantiles?.cpuTimeP99 {
+                snapshot.cpuP99 = max(snapshot.cpuP99 ?? 0, p99)
+            }
+        }
 
         return snapshot
     }

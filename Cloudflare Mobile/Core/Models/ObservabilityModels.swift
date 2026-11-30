@@ -13,6 +13,7 @@ struct CFLogpushJob: Decodable, Identifiable {
     let dataset: String?
     let enabled: Bool?
     let destinationConf: String?
+    let filter: String?
     let lastComplete: String?
     let lastError: String?
     let errorMessage: String?
@@ -22,6 +23,7 @@ struct CFLogpushJob: Decodable, Identifiable {
         case name
         case dataset
         case enabled
+        case filter
         case lastComplete = "last_complete"
         case lastError = "last_error"
         case errorMessage = "error_message"

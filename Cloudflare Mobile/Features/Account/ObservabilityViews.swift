@@ -7,6 +7,11 @@
 
 import SwiftUI
 
+struct LogpushEditorTarget: Identifiable {
+    let id = UUID()
+    let job: CFLogpushJob?
+}
+
 struct LogpushView: View {
     @Environment(AppState.self) private var app
 
@@ -14,6 +19,8 @@ struct LogpushView: View {
     @State private var isLoading = true
     @State private var loadError: String?
     @State private var errorMessage: String?
+    @State private var editorTarget: LogpushEditorTarget?
+    @State private var pendingDelete: CFLogpushJob?
 
     private var accountID: String { app.accountID ?? "" }
 
@@ -23,42 +30,29 @@ struct LogpushView: View {
                 LoadingStateView(label: "Loading Logpush jobs…")
             } else if let loadError {
                 ErrorStateView(message: loadError) { Task { await load() } }
-            } else if jobs.isEmpty {
-                EmptyStateView(title: "No Logpush jobs", message: "Log export jobs appear here.", systemImage: "arrow.up.forward.app")
             } else {
                 List {
                     Section {
-                        ForEach(jobs) { job in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(job.dataset ?? "dataset")
-                                        .font(.subheadline.weight(.medium))
-                                    Spacer()
-                                    Toggle("", isOn: Binding(
-                                        get: { job.enabled ?? false },
-                                        set: { newValue in Task { await toggle(job, enabled: newValue) } }
-                                    ))
-                                    .labelsHidden()
-                                }
-                                Text(job.destinationSummary)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                HStack(spacing: 8) {
-                                    Text("last complete \(CFDate.relative(job.lastComplete))")
-                                    if let error = job.lastError, !error.isEmpty {
-                                        Text("· \(error)")
-                                            .foregroundStyle(.red)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                        if jobs.isEmpty {
+                            Text("No Logpush jobs yet. Add one to ship logs to R2, S3, GCS or another supported destination.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(jobs) { job in
+                                row(job)
                             }
-                            .padding(.vertical, 2)
                         }
+                    } header: {
+                        Text("Jobs")
                     } footer: {
-                        Text("Create and configure jobs in the dashboard; enabling and disabling works here.")
+                        Text("Tap a job to change its name, destination, filter or state.")
+                    }
+
+                    Section {
+                        DashboardLinkRow(
+                            title: "Log retention and dataset fields in the dashboard",
+                            url: DashboardLink.account(accountID, path: "/logs")
+                        )
                     }
                 }
                 .listStyle(.insetGrouped)
@@ -66,9 +60,84 @@ struct LogpushView: View {
         }
         .navigationTitle("Logpush")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    editorTarget = LogpushEditorTarget(job: nil)
+                } label: {
+                    Image(systemName: "plus")
+                }
+            }
+        }
         .task { await load() }
         .refreshable { await load() }
+        .sheet(item: $editorTarget) { target in
+            LogpushJobEditorView(job: target.job) {
+                Task { await load() }
+            }
+        }
+        .confirmationDialog(
+            "Delete this job?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { job in
+            Button("Delete job \(job.id)", role: .destructive) {
+                Task { await delete(job) }
+            }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: { _ in
+            Text("Logs stop shipping once the job is gone. What was already delivered stays where it was sent.")
+        }
         .errorAlert($errorMessage)
+    }
+
+    private func row(_ job: CFLogpushJob) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button {
+                editorTarget = LogpushEditorTarget(job: job)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(job.name ?? job.dataset ?? "job")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(job.dataset ?? "dataset")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(job.destinationSummary)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text("last complete \(CFDate.relative(job.lastComplete))")
+                        if let error = job.lastError, !error.isEmpty {
+                            Text("· \(error)")
+                                .foregroundStyle(.red)
+                                .lineLimit(1)
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Toggle("", isOn: Binding(
+                get: { job.enabled ?? false },
+                set: { newValue in Task { await toggle(job, enabled: newValue) } }
+            ))
+            .labelsHidden()
+        }
+        .padding(.vertical, 2)
+        .swipeActions {
+            Button(role: .destructive) {
+                pendingDelete = job
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
     }
 
     private func load() async {
@@ -93,23 +162,247 @@ struct LogpushView: View {
             errorMessage = error.localizedDescription
         }
     }
+
+    private func delete(_ job: CFLogpushJob) async {
+        pendingDelete = nil
+        do {
+            let _: CFIdentifier = try await CFClient.shared.delete("accounts/\(accountID)/logpush/jobs/\(job.id)")
+            jobs.removeAll { $0.id == job.id }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct LogpushJobEditorView: View {
+    let job: CFLogpushJob?
+    var onSaved: () -> Void
+
+    @Environment(AppState.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name = ""
+    @State private var dataset = "workers_trace_events"
+    @State private var destination = ""
+    @State private var filter = ""
+    @State private var enabled = true
+    @State private var isSaving = false
+    @State private var isValidating = false
+    @State private var validationMessage: String?
+    @State private var validationPassed = false
+    @State private var errorMessage: String?
+
+    private let datasets = [
+        "workers_trace_events",
+        "http_requests",
+        "firewall_events",
+        "dns_logs",
+        "audit_logs",
+        "nel_reports",
+        "spectrum_events",
+        "gateway_dns",
+        "gateway_http",
+        "gateway_network"
+    ]
+
+    private var accountID: String { app.accountID ?? "" }
+    private var isEditing: Bool { job != nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name)
+                    if isEditing {
+                        KeyValueRow(label: "Dataset", value: dataset)
+                    } else {
+                        Picker("Dataset", selection: $dataset) {
+                            ForEach(datasetOptions, id: \.self) { value in
+                                Text(value).tag(value)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text(isEditing
+                         ? "A job's dataset cannot be changed. Create a new job for a different dataset."
+                         : "The dataset decides which log records the job ships.")
+                }
+
+                Section {
+                    TextField("Destination", text: $destination)
+                        .font(.callout.monospaced())
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .lineLimit(1...3)
+                    Button {
+                        Task { await validate() }
+                    } label: {
+                        HStack {
+                            Label("Check destination", systemImage: "checkmark.seal")
+                            Spacer()
+                            if isValidating { ProgressView() }
+                        }
+                    }
+                    .disabled(isValidating || destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if let validationMessage {
+                        Text(validationMessage)
+                            .font(.caption)
+                            .foregroundStyle(validationPassed ? .green : .red)
+                    }
+                } header: {
+                    Text("Destination")
+                } footer: {
+                    Text("A URL Cloudflare writes to, such as r2://bucket/path?account-id=…&access-key-id=…&secret-access-key=…. Create the R2 API token in the dashboard first.")
+                }
+
+                Section {
+                    TextField("Filter (optional)", text: $filter)
+                        .font(.callout.monospaced())
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .lineLimit(1...3)
+                } footer: {
+                    Text("A Cloudflare log filter expression. Leave it empty to ship every record in the dataset.")
+                }
+
+                Section {
+                    Toggle("Enabled", isOn: $enabled)
+                } footer: {
+                    Text("Disabled jobs keep their settings and ship nothing.")
+                }
+            }
+            .navigationTitle(isEditing ? "Edit Job" : "New Job")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        Task { await save() }
+                    } label: {
+                        if isSaving { ProgressView() } else { Text("Save").fontWeight(.semibold) }
+                    }
+                    .disabled(!isValid || isSaving)
+                }
+            }
+            .task { fill() }
+            .errorAlert($errorMessage)
+        }
+    }
+
+    private var datasetOptions: [String] {
+        datasets.contains(dataset) ? datasets : [dataset] + datasets
+    }
+
+    private var isValid: Bool {
+        !destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func fill() {
+        guard let job else { return }
+        name = job.name ?? ""
+        dataset = job.dataset ?? "http_requests"
+        destination = job.destinationConf ?? ""
+        filter = job.filter ?? ""
+        enabled = job.enabled ?? true
+    }
+
+    private func validate() async {
+        isValidating = true
+        defer { isValidating = false }
+        do {
+            let valid: Bool = try await CFClient.shared.post(
+                "accounts/\(accountID)/logpush/validate/destination/exists",
+                json: ["destination_conf": destination.trimmingCharacters(in: .whitespacesAndNewlines)]
+            )
+            validationPassed = valid
+            validationMessage = valid
+                ? "Cloudflare can write to this destination."
+                : "That destination is not reachable with these credentials."
+        } catch {
+            validationPassed = false
+            validationMessage = error.localizedDescription
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+
+        let conf = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedFilter = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var payload: [String: Any] = [
+            "enabled": enabled,
+            "destination_conf": conf
+        ]
+        if !trimmedName.isEmpty { payload["name"] = trimmedName }
+        if !trimmedFilter.isEmpty { payload["filter"] = trimmedFilter }
+
+        do {
+            if let job {
+                let _: CFLogpushJob = try await CFClient.shared.put(
+                    "accounts/\(accountID)/logpush/jobs/\(job.id)",
+                    json: payload
+                )
+            } else {
+                payload["dataset"] = dataset
+                let _: CFLogpushJob = try await CFClient.shared.post(
+                    "accounts/\(accountID)/logpush/jobs",
+                    json: payload
+                )
+            }
+            onSaved()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 }
 
 struct AuditLogsView: View {
+    enum Range: String, CaseIterable, Identifiable {
+        case day, week, month
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .day: return "24h"
+            case .week: return "7d"
+            case .month: return "30d"
+            }
+        }
+
+        var seconds: TimeInterval {
+            switch self {
+            case .day: return 86_400
+            case .week: return 7 * 86_400
+            case .month: return 30 * 86_400
+            }
+        }
+    }
+
     @Environment(AppState.self) private var app
+    @State private var range: Range = .week
+    @State private var entries: [CFAuditLog] = []
+    @State private var isLoading = true
+    @State private var loadError: String?
 
     var body: some View {
-        Loadable {
-            let loaded: [CFAuditLog] = try await CFClient.shared.list(
-                "accounts/\(app.accountID ?? "")/audit_logs",
-                query: [URLQueryItem(name: "direction", value: "desc")],
-                perPage: 50,
-                maxPages: 4
-            )
-            return loaded
-        } content: { entries in
-            if entries.isEmpty {
-                EmptyStateView(title: "No audit entries", message: "Changes made by account members appear here.", systemImage: "list.bullet.rectangle")
+        Group {
+            if isLoading && entries.isEmpty {
+                LoadingStateView(label: "Loading audit logs…")
+            } else if let loadError, entries.isEmpty {
+                ErrorStateView(message: loadError) { Task { await load() } }
+            } else if entries.isEmpty {
+                EmptyStateView(
+                    title: "No audit entries",
+                    message: "Nothing account members changed in the last \(range.title).",
+                    systemImage: "list.bullet.rectangle"
+                )
             } else {
                 List {
                     Section {
@@ -137,7 +430,7 @@ struct AuditLogsView: View {
                             .padding(.vertical, 2)
                         }
                     } footer: {
-                        Text("\(entries.count) entries, newest first")
+                        Text("\(entries.count) entries, newest first, from the last \(range.title).")
                     }
                 }
                 .listStyle(.insetGrouped)
@@ -145,6 +438,50 @@ struct AuditLogsView: View {
         }
         .navigationTitle("Audit logs")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ForEach(Range.allCases) { option in
+                        Button {
+                            range = option
+                            Task { await load() }
+                        } label: {
+                            if option == range {
+                                Label("Last \(option.title)", systemImage: "checkmark")
+                            } else {
+                                Text("Last \(option.title)")
+                            }
+                        }
+                    }
+                } label: {
+                    Text("Last \(range.title)")
+                        .font(.footnote.weight(.medium))
+                }
+            }
+        }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        isLoading = entries.isEmpty
+        let now = Date()
+        do {
+            entries = try await CFClient.shared.list(
+                "accounts/\(app.accountID ?? "")/audit_logs",
+                query: [
+                    URLQueryItem(name: "direction", value: "desc"),
+                    URLQueryItem(name: "since", value: CFDate.rfc3339(now.addingTimeInterval(-range.seconds))),
+                    URLQueryItem(name: "before", value: CFDate.rfc3339(now))
+                ],
+                perPage: 50,
+                maxPages: 4
+            )
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
+        }
+        isLoading = false
     }
 }
 

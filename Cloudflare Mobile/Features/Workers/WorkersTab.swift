@@ -28,7 +28,7 @@ struct WorkersTab: View {
 
                         Section {
                             DashboardLinkRow(
-                                title: "Worker bindings, builds and settings live in the dashboard",
+                                title: "Worker builds, versions and settings live in the dashboard",
                                 url: DashboardLink.account(app.accountID, path: "/workers-and-pages")
                             )
                         }
@@ -61,6 +61,13 @@ struct NoAccountStateView: View {
 struct WorkersListView: View {
     @Environment(AppState.self) private var app
 
+    @State private var showsCreate = false
+    /// Bumped after a Worker is created so the list reloads with it.
+    @State private var revision = 0
+    @State private var pendingCreated: CFWorkerScript?
+    @State private var showsCreatedDetail = false
+    @State private var creationWarning: String?
+
     var body: some View {
         Loadable {
             let loaded: [CFWorkerScript] = try await CFClient.shared.list(
@@ -71,7 +78,7 @@ struct WorkersListView: View {
             return loaded
         } content: { scripts in
             if scripts.isEmpty {
-                EmptyStateView(title: "No Workers", message: "Scripts you deploy appear here.", systemImage: "chevron.left.forwardslash.chevron.right")
+                EmptyStateView(title: "No Workers", message: "Tap + to create one from a code file.", systemImage: "chevron.left.forwardslash.chevron.right")
             } else {
                 List {
                     Section {
@@ -96,7 +103,48 @@ struct WorkersListView: View {
                 .listStyle(.insetGrouped)
             }
         }
+        .id(revision)
         .navigationTitle("Workers")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showsCreate = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+            }
+        }
+        .sheet(isPresented: $showsCreate, onDismiss: openCreatedWorker) {
+            NewWorkerView { script, warning in
+                pendingCreated = script
+                creationWarning = warning
+            }
+        }
+        .navigationDestination(isPresented: $showsCreatedDetail) {
+            if let pendingCreated {
+                WorkerDetailView(script: pendingCreated)
+            }
+        }
+        .onChange(of: showsCreatedDetail) { _, isShowing in
+            if !isShowing { pendingCreated = nil }
+        }
+        .onChange(of: creationWarning) { _, warning in
+            // With a warning, the detail screen waits for the alert to be read.
+            if warning == nil, pendingCreated != nil, !showsCreatedDetail {
+                showsCreatedDetail = true
+            }
+        }
+        .errorAlert($creationWarning)
+    }
+
+    /// Pushes the new Worker's screen once the sheet has finished closing.
+    private func openCreatedWorker() {
+        guard pendingCreated != nil else { return }
+        revision += 1
+        if creationWarning == nil {
+            showsCreatedDetail = true
+        }
     }
 }
+

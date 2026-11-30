@@ -9,22 +9,16 @@ struct SecurityView: View {
     let zone: CFZone
 
     enum Segment: String, CaseIterable, Identifiable {
-        case events, rules
+        case events, waf
         var id: String { rawValue }
-        var title: String { self == .events ? "Events" : "WAF rules" }
+        var title: String { self == .events ? "Events" : "WAF" }
     }
 
     @State private var segment: Segment = .events
     @State private var range: GQLRange = .day
     @State private var snapshot: SecuritySnapshot?
     @State private var analyticsError: String?
-
-    @State private var rulesetID: String?
-    @State private var rules: [CFRule] = []
-    @State private var rulesLoading = true
-    @State private var rulesError: String?
-    @State private var showsRuleEditor = false
-    @State private var actionError: String?
+    @State private var refreshToken = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,8 +34,8 @@ struct SecurityView: View {
             switch segment {
             case .events:
                 eventsView
-            case .rules:
-                rulesView
+            case .waf:
+                wafView
             }
         }
         .background(Color(.systemGroupedBackground))
@@ -71,26 +65,14 @@ struct SecurityView: View {
             } else {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showsRuleEditor = true
+                        refreshToken += 1
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: "arrow.clockwise")
                     }
-                    .disabled(rulesetID == nil)
                 }
             }
         }
-        .task {
-            await loadAnalytics()
-            await loadRules()
-        }
-        .sheet(isPresented: $showsRuleEditor) {
-            if let rulesetID {
-                WARRuleEditorView(zone: zone, rulesetID: rulesetID) {
-                    Task { await loadRules() }
-                }
-            }
-        }
-        .errorAlert($actionError)
+        .task { await loadAnalytics() }
     }
 
     // MARK: - Events
@@ -144,76 +126,24 @@ struct SecurityView: View {
         }
     }
 
-    // MARK: - Rules
+    // MARK: - WAF
 
-    @ViewBuilder
-    private var rulesView: some View {
-        if rulesLoading {
-            LoadingStateView(label: "Reading WAF rulesets…")
-        } else if let rulesError {
-            ErrorStateView(message: rulesError) {
-                Task { await loadRules() }
-            }
-        } else if rulesetID == nil {
-            EmptyStateView(
-                title: "No custom WAF ruleset",
-                message: "This zone has no custom firewall rules entry point yet. Create one in the dashboard, then refresh.",
-                systemImage: "shield"
-            )
-        } else {
-            List {
-                Section {
-                    if rules.isEmpty {
-                        Text("No custom rules yet.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(rules) { rule in
-                            ruleRow(rule)
-                        }
-                        .onDelete { indexSet in
-                            Task { await deleteRules(at: indexSet) }
-                        }
-                    }
-                } header: {
-                    Text("Custom rules")
-                } footer: {
-                    Text("Rules are evaluated in order. Toggling writes straight to the zone.")
-                }
+    private var wafView: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                WAFRulesCard(zone: zone, refreshToken: refreshToken)
+                WAFManagedRulesCard(zone: zone, refreshToken: refreshToken)
+                WAFRateLimitCard(zone: zone, refreshToken: refreshToken)
 
-                Section {
-                    DashboardLinkRow(title: "Managed rulesets and rate limiting", url: DashboardLink.zone(zone, path: "/security/waf"))
+                SectionCard {
+                    Text("Changes apply to new requests within seconds. Rules keep the same ids and expressions the dashboard edits, so either screen can change them.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    DashboardLinkRow(title: "WAF analytics in the dashboard", url: DashboardLink.zone(zone, path: "/security/waf"))
                 }
             }
-            .listStyle(.insetGrouped)
-            .refreshable { await loadRules() }
+            .padding(16)
         }
-    }
-
-    private func ruleRow(_ rule: CFRule) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text((rule.action ?? "block").replacingOccurrences(of: "_", with: " ").capitalized)
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Color.cfOrange.opacity(0.15), in: Capsule())
-                Text(rule.description?.isEmpty == false ? rule.description! : "Untitled rule")
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { rule.enabled ?? false },
-                    set: { newValue in Task { await toggle(rule, enabled: newValue) } }
-                ))
-                .labelsHidden()
-            }
-            Text(rule.expression ?? "—")
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-        }
-        .padding(.vertical, 2)
     }
 
     // MARK: - Actions
@@ -224,124 +154,6 @@ struct SecurityView: View {
             analyticsError = nil
         } catch {
             analyticsError = error.localizedDescription
-        }
-    }
-
-    private func loadRules() async {
-        rulesLoading = rules.isEmpty
-        do {
-            let rulesets: [CFRuleset] = try await CFClient.shared.get("zones/\(zone.id)/rulesets")
-            if let entry = rulesets.first(where: { $0.phase == "http_request_firewall_custom" }) {
-                rulesetID = entry.id
-                let detail: CFRuleset = try await CFClient.shared.get("zones/\(zone.id)/rulesets/\(entry.id)")
-                rules = detail.rules ?? []
-            } else {
-                rulesetID = nil
-                rules = []
-            }
-            rulesError = nil
-        } catch {
-            rulesError = error.localizedDescription
-        }
-        rulesLoading = false
-    }
-
-    private func toggle(_ rule: CFRule, enabled: Bool) async {
-        guard let rulesetID else { return }
-        do {
-            let _: CFRuleset = try await CFClient.shared.patch(
-                "zones/\(zone.id)/rulesets/\(rulesetID)/rules/\(rule.id)",
-                json: ["enabled": enabled]
-            )
-            await loadRules()
-        } catch {
-            actionError = error.localizedDescription
-        }
-    }
-
-    private func deleteRules(at offsets: IndexSet) async {
-        guard let rulesetID else { return }
-        for index in offsets {
-            let rule = rules[index]
-            do {
-                let _: CFIdentifier = try await CFClient.shared.delete("zones/\(zone.id)/rulesets/\(rulesetID)/rules/\(rule.id)")
-            } catch {
-                actionError = error.localizedDescription
-            }
-        }
-        await loadRules()
-    }
-}
-
-struct WARRuleEditorView: View {
-    let zone: CFZone
-    let rulesetID: String
-    var onSaved: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var description = ""
-    @State private var expression = ""
-    @State private var action = "block"
-    @State private var isSaving = false
-    @State private var errorMessage: String?
-
-    private let actions = ["block", "managed_challenge", "js_challenge", "challenge", "log", "allow"]
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Rule") {
-                    TextField("Description", text: $description)
-                    Picker("Action", selection: $action) {
-                        ForEach(actions, id: \.self) { name in
-                            Text(name.replacingOccurrences(of: "_", with: " ").capitalized).tag(name)
-                        }
-                    }
-                }
-                Section {
-                    TextEditor(text: $expression)
-                        .font(.callout.monospaced())
-                        .frame(minHeight: 110)
-                } header: {
-                    Text("Expression")
-                } footer: {
-                    Text("Example: (http.request.uri.path contains \"/wp-login\") or ip.src in {203.0.113.0/24}")
-                }
-            }
-            .navigationTitle("New WAF Rule")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await save() }
-                    } label: {
-                        if isSaving { ProgressView() } else { Text("Create").fontWeight(.semibold) }
-                    }
-                    .disabled(expression.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
-                }
-            }
-            .errorAlert($errorMessage)
-        }
-    }
-
-    private func save() async {
-        isSaving = true
-        defer { isSaving = false }
-        let payload: [String: Any] = [
-            "action": action,
-            "expression": expression.trimmingCharacters(in: .whitespacesAndNewlines),
-            "description": description,
-            "enabled": true
-        ]
-        do {
-            let _: CFRule = try await CFClient.shared.post("zones/\(zone.id)/rulesets/\(rulesetID)/rules", json: payload)
-            onSaved()
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 }

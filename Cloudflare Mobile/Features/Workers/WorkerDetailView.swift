@@ -13,13 +13,17 @@ struct WorkerDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var schedules: [CFWorkerSchedules.Schedule] = []
-    @State private var deployments: [CFWorkerDeployments.Deployment] = []
+    @State private var settings: CFWorkerScriptSettings?
+    @State private var scriptSettings: CFWorkerSettings?
     @State private var isImporting = false
     @State private var isUploading = false
+    @State private var isPatchingSettings = false
     @State private var notice: String?
     @State private var errorMessage: String?
     @State private var confirmsDeleteScript = false
     @State private var sectionRevision = 0
+    @State private var versionsRevision = 0
+    @State private var showsCronEditor = false
 
     private var accountID: String { app.accountID ?? "" }
 
@@ -31,6 +35,7 @@ struct WorkerDetailView: View {
                 if let usage = script.usageModel {
                     KeyValueRow(label: "Usage model", value: usage)
                 }
+                KeyValueRow(label: "Compatibility date", value: scriptSettings?.compatibilityDate ?? "—")
             } header: {
                 Text("Script")
             }
@@ -46,6 +51,11 @@ struct WorkerDetailView: View {
                     }
                 }
                 .disabled(isUploading)
+                NavigationLink {
+                    WorkerAnalyticsView(scriptName: script.id)
+                } label: {
+                    Label("Analytics", systemImage: "chart.bar.xaxis")
+                }
                 NavigationLink {
                     WorkerTailView(scriptName: script.id)
                 } label: {
@@ -67,7 +77,7 @@ struct WorkerDetailView: View {
 
             WorkerRoutesSections(scriptName: script.id, revision: sectionRevision)
 
-            Section("Cron triggers") {
+            Section {
                 if schedules.isEmpty {
                     Text("No scheduled triggers.")
                         .font(.caption)
@@ -78,32 +88,59 @@ struct WorkerDetailView: View {
                             .font(.subheadline.monospaced())
                     }
                 }
+                Button {
+                    showsCronEditor = true
+                } label: {
+                    Label("Edit cron triggers", systemImage: "clock.badge.checkmark")
+                }
+            } header: {
+                Text("Cron triggers")
+            } footer: {
+                Text("Cloudflare invokes the script on these schedules, in UTC.")
             }
 
-            Section("Deployments") {
-                if deployments.isEmpty {
-                    Text("No deployment history returned for this script.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(deployments.prefix(8)) { deployment in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(deployment.source ?? "deployment")
-                                .font(.subheadline.weight(.medium))
-                            Text(CFDate.relative(deployment.createdOn))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let versions = deployment.versions, !versions.isEmpty {
-                                Text(versions.compactMap { version in
-                                    guard let percentage = version.percentage else { return nil }
-                                    return "\(Int(percentage))% \(version.versionId?.prefix(8) ?? "")"
-                                }.joined(separator: " · "))
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.tertiary)
-                            }
-                        }
+            Section {
+                WorkerVersionsSection(scriptName: script.id, revision: versionsRevision)
+            } header: {
+                Text("Versions")
+            } footer: {
+                Text("Uploads from this screen create a new version. Traffic is split in Deployments below.")
+            }
+
+            Section {
+                WorkerDeploymentsSection(scriptName: script.id, revision: sectionRevision) {
+                    versionsRevision += 1
+                }
+            } header: {
+                Text("Deployments")
+            } footer: {
+                Text("A deployment sends a share of requests to each version. Rolling back re-applies the previous split.")
+            }
+
+            Section {
+                Toggle(isOn: Binding(
+                    get: { settings?.logpush ?? false },
+                    set: { value in Task { await setLogpush(value) } }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Logpush")
+                        Text("Forward this script's logs to the account's Logpush jobs.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
+                .disabled(settings == nil || isPatchingSettings)
+                NavigationLink {
+                    LogpushView()
+                } label: {
+                    Label("Logpush jobs", systemImage: "arrow.up.forward.app")
+                }
+            } header: {
+                Text("Logs")
+            } footer: {
+                Text(settings == nil
+                     ? "Cloudflare did not return this script's settings."
+                     : "Logpush needs at least one Workers dataset job on the account to deliver anything.")
             }
 
             Section {
@@ -127,6 +164,7 @@ struct WorkerDetailView: View {
         .task { await load() }
         .refreshable {
             sectionRevision += 1
+            versionsRevision += 1
             await load()
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.plainText, .sourceCode, .data], allowsMultipleSelection: false) { result in
@@ -135,6 +173,14 @@ struct WorkerDetailView: View {
                 if let url = urls.first { Task { await upload(from: url) } }
             case let .failure(error):
                 errorMessage = error.localizedDescription
+            }
+        }
+        .sheet(isPresented: $showsCronEditor) {
+            WorkerCronEditorView(
+                scriptName: script.id,
+                existing: schedules.map(\.cron).compactMap { $0 }
+            ) {
+                Task { await load() }
             }
         }
         .confirmationDialog("Delete this Worker?", isPresented: $confirmsDeleteScript) {
@@ -151,8 +197,21 @@ struct WorkerDetailView: View {
         if let schedule: CFWorkerSchedules = try? await CFClient.shared.get("accounts/\(accountID)/workers/scripts/\(script.id)/schedules") {
             schedules = schedule.schedules ?? []
         }
-        if let deploymentList: CFWorkerDeployments = try? await CFClient.shared.get("accounts/\(accountID)/workers/scripts/\(script.id)/deployments") {
-            deployments = deploymentList.deployments ?? []
+        settings = try? await CFClient.shared.get("accounts/\(accountID)/workers/scripts/\(script.id)/script-settings")
+        scriptSettings = try? await CFClient.shared.get("accounts/\(accountID)/workers/scripts/\(script.id)/settings")
+    }
+
+    private func setLogpush(_ enabled: Bool) async {
+        isPatchingSettings = true
+        defer { isPatchingSettings = false }
+        do {
+            let _: CFJSONValue = try await CFClient.shared.patch(
+                "accounts/\(accountID)/workers/scripts/\(script.id)/script-settings",
+                json: ["logpush": enabled]
+            )
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -165,9 +224,11 @@ struct WorkerDetailView: View {
         do {
             let content = try Data(contentsOf: url)
             let filename = url.lastPathComponent
+            // Keep the script's compatibility date: uploading with a different one
+            // silently changes how the Worker's runtime behaves.
             let metadata: [String: Any] = [
                 "main_module": filename,
-                "compatibility_date": "2024-11-01"
+                "compatibility_date": scriptSettings?.compatibilityDate ?? "2024-11-01"
             ]
             let metadataData = try JSONSerialization.data(withJSONObject: metadata)
 
@@ -182,6 +243,7 @@ struct WorkerDetailView: View {
                 boundary: body.boundary
             )
             notice = "Uploaded \(filename)."
+            sectionRevision += 1
             await load()
         } catch {
             errorMessage = error.localizedDescription
@@ -191,6 +253,110 @@ struct WorkerDetailView: View {
     private func deleteScript() async {
         do {
             let _: CFIdentifier = try await CFClient.shared.delete("accounts/\(accountID)/workers/scripts/\(script.id)")
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Cron editor
+
+struct WorkerCronEditorView: View {
+    let scriptName: String
+    let existing: [String]
+    var onSaved: () -> Void
+
+    @Environment(AppState.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var text = ""
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    private var accountID: String { app.accountID ?? "" }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextEditor(text: $text)
+                        .font(.callout.monospaced())
+                        .frame(minHeight: 160)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                } header: {
+                    Text("Cron expressions")
+                } footer: {
+                    Text("One expression per line, in UTC. For example, */5 * * * * runs every five minutes. Leaving it empty removes every trigger on this script.")
+                }
+
+                Section {
+                    ForEach(Self.examples, id: \.self) { example in
+                        Button(example) {
+                            append(example)
+                        }
+                        .font(.callout.monospaced())
+                    }
+                } header: {
+                    Text("Add an example")
+                }
+            }
+            .navigationTitle("Cron Triggers")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        Task { await save() }
+                    } label: {
+                        if isSaving { ProgressView() } else { Text("Save").fontWeight(.semibold) }
+                    }
+                    .disabled(isSaving)
+                }
+            }
+            .task {
+                if text.isEmpty { text = existing.joined(separator: "\n") }
+            }
+            .errorAlert($errorMessage)
+        }
+    }
+
+    private static let examples = [
+        "*/5 * * * *",
+        "0 * * * *",
+        "0 3 * * *"
+    ]
+
+    private func append(_ expression: String) {
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? expression
+            : text + "\n" + expression
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+
+        let crons = text
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+
+        var seen = Set<String>()
+        for cron in crons where seen.insert(cron).inserted == false {
+            errorMessage = "\(cron) is listed twice."
+            return
+        }
+
+        do {
+            let _: CFJSONValue = try await CFClient.shared.put(
+                "accounts/\(accountID)/workers/scripts/\(scriptName)/schedules",
+                json: ["crons": crons.map { ["cron": $0] }]
+            )
+            onSaved()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

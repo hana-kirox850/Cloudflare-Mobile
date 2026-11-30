@@ -25,7 +25,7 @@ struct R2View: View {
             } else if let loadError {
                 ErrorStateView(message: loadError) { Task { await load() } }
             } else if buckets.isEmpty {
-                EmptyStateView(title: "No R2 buckets", message: "Create a bucket, or open the dashboard for objects.", systemImage: "shippingbox")
+                EmptyStateView(title: "No R2 buckets", message: "Create a bucket to put objects in.", systemImage: "shippingbox")
             } else {
                 List {
                     Section {
@@ -58,7 +58,7 @@ struct R2View: View {
                     }
 
                     Section {
-                        DashboardLinkRow(title: "Browse objects in the dashboard", url: DashboardLink.account(accountID, path: "/r2"))
+                        DashboardLinkRow(title: "R2 metrics and settings in the dashboard", url: DashboardLink.account(accountID, path: "/r2"))
                     }
                 }
                 .listStyle(.insetGrouped)

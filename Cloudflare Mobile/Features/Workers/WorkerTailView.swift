@@ -37,16 +37,20 @@ final class TailController {
     private var socket: URLSessionWebSocketTask?
     private var listener: Task<Void, Never>?
 
-    func start(accountID: String, scriptName: String) async {
+    func start(accountID: String, scriptName: String, outcome: String? = nil) async {
         guard !isRunning else { return }
         isRunning = true
         entries.removeAll()
         errorMessage = nil
 
         do {
+            var filters: [[String: String]] = []
+            if let outcome, !outcome.isEmpty {
+                filters.append(["outcome": outcome])
+            }
             let session: CFTailSession = try await CFClient.shared.post(
                 "accounts/\(accountID)/workers/scripts/\(scriptName)/tail",
-                json: ["filters": [] as [Any]]
+                json: ["filters": filters]
             )
             guard let urlString = session.url, let url = URL(string: urlString) else {
                 throw CFError.decoding("The tail session returned no WebSocket URL.")
@@ -150,6 +154,7 @@ struct WorkerTailView: View {
 
     @Environment(AppState.self) private var app
     @State private var controller = TailController()
+    @State private var outcome = "all"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -202,12 +207,30 @@ struct WorkerTailView: View {
         .navigationTitle("Tail · \(scriptName)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    ForEach(Self.outcomes, id: \.self) { value in
+                        Button {
+                            selectOutcome(value)
+                        } label: {
+                            if value == outcome {
+                                Label(Self.title(for: value), systemImage: "checkmark")
+                            } else {
+                                Text(Self.title(for: value))
+                            }
+                        }
+                    }
+                } label: {
+                    Text(Self.title(for: outcome))
+                        .font(.footnote.weight(.medium))
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     if controller.isRunning {
                         controller.stop()
                     } else {
-                        Task { await controller.start(accountID: app.accountID ?? "", scriptName: scriptName) }
+                        start()
                     }
                 } label: {
                     Text(controller.isRunning ? "Stop" : "Start")
@@ -216,5 +239,36 @@ struct WorkerTailView: View {
             }
         }
         .onDisappear { controller.stop() }
+    }
+
+    private static let outcomes = ["all", "ok", "exception", "exceededCpu", "exceededMemory"]
+
+    private static func title(for value: String) -> String {
+        switch value {
+        case "all": return "All outcomes"
+        case "ok": return "OK"
+        case "exception": return "Exceptions"
+        case "exceededCpu": return "CPU limit"
+        case "exceededMemory": return "Memory limit"
+        default: return value
+        }
+    }
+
+    private func start() {
+        Task {
+            await controller.start(
+                accountID: app.accountID ?? "",
+                scriptName: scriptName,
+                outcome: outcome == "all" ? nil : outcome
+            )
+        }
+    }
+
+    private func selectOutcome(_ value: String) {
+        outcome = value
+        if controller.isRunning {
+            controller.stop()
+            start()
+        }
     }
 }

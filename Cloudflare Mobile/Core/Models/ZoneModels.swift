@@ -139,6 +139,7 @@ struct CFRule: Decodable, Identifiable, Hashable {
     let description: String?
     let enabled: Bool?
     let ref: String?
+    let logging: CFJSONValue?
     let lastUpdated: String?
 
     enum CodingKeys: String, CodingKey {
@@ -149,6 +150,7 @@ struct CFRule: Decodable, Identifiable, Hashable {
         case description
         case enabled
         case ref
+        case logging
         case actionParameters = "action_parameters"
         case lastUpdated = "last_updated"
     }
